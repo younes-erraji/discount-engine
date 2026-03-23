@@ -1,3 +1,4 @@
+using DiscountEngine.Core.DTO;
 using DiscountEngine.Core.Interfaces;
 using DiscountEngine.Core.Models;
 
@@ -5,89 +6,152 @@ namespace DiscountEngine.Core.Services;
 
 public class DiscountService : IDiscountService
 {
-    public DiscountResult Calculate(Order order, Customer customer)
+    private DiscountDTO? GetTierDiscount(CustomerTier tier, decimal totalAmount)
     {
-        List<string> reasons = new();
-        int discountPercentage = 0;
-        switch (customer.Tier)
+        int? tierDiscountPercentage = null;
+        switch (tier)
         {
             case CustomerTier.Silver:
-                discountPercentage = 5;
+                tierDiscountPercentage = 5;
                 break;
             case CustomerTier.Gold:
-                discountPercentage = 10;
+                tierDiscountPercentage = 10;
                 break;
             case CustomerTier.Platinum:
-                discountPercentage = 15;
+                tierDiscountPercentage = 15;
                 break;
         };
 
-        decimal discount = 0;
-        if (discountPercentage != 0)
+        if (tierDiscountPercentage.HasValue)
         {
-            discount = order.TotalAmount / (100 * discountPercentage);
-            reasons.Add($"Customer tier: '{nameof(customer.Tier)}' (${discountPercentage}% discount)");
+            decimal discount = (totalAmount / 100) * tierDiscountPercentage.Value;
+            string reason = $"Customer tier: '{tier}' ({tierDiscountPercentage}% discount)";
+
+            return new DiscountDTO
+            {
+                Percentage = tierDiscountPercentage.Value,
+                Reason = reason,
+                Discount = discount
+            };
+        }
+        else
+        {
+            return null;
+        }
+    }
+
+    private DiscountDTO? GetAmountDiscount(decimal totalAmount)
+    {
+        int? amountDiscountPercentage = null;
+        if (totalAmount > 200)
+        {
+            amountDiscountPercentage = 15;
+        }
+        else if (totalAmount > 100)
+        {
+            amountDiscountPercentage = 10;
+        }
+        else if (totalAmount > 50)
+        {
+            amountDiscountPercentage = 5;
+        }
+
+        if (amountDiscountPercentage.HasValue)
+        {
+            decimal discount = (totalAmount / 100) * amountDiscountPercentage.Value;
+            string reason = $"Order amount: ${totalAmount} ({amountDiscountPercentage.Value}% discount)";
+
+            return new DiscountDTO
+            {
+                Percentage = amountDiscountPercentage.Value,
+                Reason = reason,
+                Discount = discount
+            };
+        }
+        else
+        {
+            return null;
+        }
+    }
+
+    private DiscountDTO? GetCouponDiscount(string? coupon, decimal totalAmount)
+    {
+        if (string.IsNullOrWhiteSpace(coupon) == false)
+        {
+            int? couponDiscountPercentage = null;
+            if (coupon == "SAVE10")
+            {
+                couponDiscountPercentage = 10;
+            }
+            else if (coupon == "SAVE20")
+            {
+                couponDiscountPercentage = 20;
+            }
+            else if (coupon == "WELCOME15")
+            {
+                couponDiscountPercentage = 15;
+            }
+
+            if (couponDiscountPercentage.HasValue)
+            {
+                decimal discount = (totalAmount / 100) * couponDiscountPercentage.Value;
+                string reason = $"Order amount: ${totalAmount} ({couponDiscountPercentage.Value}% discount)";
+
+                return new DiscountDTO
+                {
+                    Percentage = couponDiscountPercentage.Value,
+                    Reason = reason,
+                    Discount = discount
+                };
+            }
+        }
+
+        return null;
+    }
+
+    public DiscountResult Calculate(Order order, Customer customer)
+    {
+        decimal discount = 0;
+        int discountPercentage = 0;
+        List<string> reasons = new();
+        DiscountDTO? tierDiscount = GetTierDiscount(customer.Tier, order.TotalAmount);
+        if (tierDiscount is not null)
+        {
+            discount += tierDiscount.Discount;
+            discountPercentage += tierDiscount.Percentage;
+            reasons.Add(tierDiscount.Reason);
         }
 
         if (DateTime.Now.Subtract(customer.RegistrationDate).TotalDays <= 30)
         {
             int registrationDatePercentage = 10;
             discountPercentage += registrationDatePercentage;
-            discount = discount + (order.TotalAmount / (100 * registrationDatePercentage));
-            reasons.Add($"New customer: registered within last 30 days (${registrationDatePercentage}% discount)");
+            discount += (order.TotalAmount / 100) * registrationDatePercentage;
+            reasons.Add($"New customer: registered within last 30 days ({registrationDatePercentage}% discount)");
         }
 
-        int amountPercentage = 0;
-        if (order.TotalAmount > 200)
+        DiscountDTO? amountDiscount = GetAmountDiscount(order.TotalAmount);
+        if (amountDiscount is not null)
         {
-            amountPercentage = 15;
-        }
-        else if (order.TotalAmount > 100)
-        {
-            amountPercentage = 10;
-        }
-        else if (order.TotalAmount > 50)
-        {
-            amountPercentage = 5;
+            discount += amountDiscount.Discount;
+            discountPercentage += amountDiscount.Percentage;
+            reasons.Add(amountDiscount.Reason);
         }
 
-        if (amountPercentage != 0)
+        DiscountDTO? couponDiscount = GetCouponDiscount(customer.CouponCode, order.TotalAmount);
+        if (couponDiscount is not null)
         {
-            discountPercentage += amountPercentage;
-            discount = discount + (order.TotalAmount / (100 * amountPercentage));
-            reasons.Add($"Order amount: ${order.TotalAmount} (${amountPercentage}% discount)");
-        }
-
-        if (string.IsNullOrWhiteSpace(customer.CouponCode) == false)
-        {
-            int couponPercentage = 0;
-            if (customer.CouponCode == "SAVE10")
-            {
-                couponPercentage = 10;
-            }
-            else if (customer.CouponCode == "SAVE20")
-            {
-                couponPercentage = 20;
-            }
-            else if (customer.CouponCode == "WELCOME15")
-            {
-                couponPercentage = 15;
-            }
-
-            if (couponPercentage != 0)
-            {
-                reasons.Add($"Coupon code: '{customer.CouponCode}' (${couponPercentage}% discount)");
-                discount = discount + (order.TotalAmount / (100 * couponPercentage));
-                discountPercentage += couponPercentage;
-            }
+            discount += couponDiscount.Discount;
+            discountPercentage += couponDiscount.Percentage;
+            reasons.Add(couponDiscount.Reason);
         }
 
         int maxDiscountPercentage = 30;
         if (discountPercentage > maxDiscountPercentage)
         {
             discountPercentage = maxDiscountPercentage;
-            discount = (order.TotalAmount / (100 * discountPercentage));
-            reasons.Add($"Capped at thirty percent (30%) discount: (${discountPercentage}% discount)");
+            discount = (order.TotalAmount / 100) * discountPercentage;
+            reasons.Add($"Capped at thirty percent (30%) discount: ({discountPercentage}% discount)");
         }
 
         return new DiscountResult

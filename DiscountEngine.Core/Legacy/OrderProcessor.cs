@@ -9,15 +9,15 @@ public class OrderProcessor
     {
         decimal discount = customer.Tier switch
         {
-            CustomerTier.Silver => order.TotalAmount / (100 * 5),
-            CustomerTier.Gold => order.TotalAmount / (100 * 10),
-            CustomerTier.Platinum => order.TotalAmount / (100 * 15),
+            CustomerTier.Silver => (order.TotalAmount / 100) * 5,
+            CustomerTier.Gold => (order.TotalAmount / 100) * 10,
+            CustomerTier.Platinum => (order.TotalAmount / 100) * 15,
             _ => 0
         };
 
         if (DateTime.Now.Subtract(customer.RegistrationDate).TotalDays < 30)
         {
-            discount = discount + (order.TotalAmount / (100 * 10));
+            discount += (order.TotalAmount / 100) * 10;
         }
 
         int percentage = 0;
@@ -35,21 +35,21 @@ public class OrderProcessor
         }
 
         if (percentage != 0)
-            discount = discount + (order.TotalAmount / (100 * percentage));
+            discount += (order.TotalAmount / 100) * percentage;
 
         if (string.IsNullOrWhiteSpace(coup) == false)
         {
             if (coup == "SAVE10")
             {
-                discount = discount + (order.TotalAmount * 0.10m);
+                discount += (order.TotalAmount / 100) * 10;
             }
             else if (coup == "SAVE20")
             {
-                discount = discount + (order.TotalAmount * 0.20m);
+                discount += (order.TotalAmount / 100) * 20;
             }
             else if (coup == "WELCOME15")
             {
-                discount = discount + (order.TotalAmount * 0.15m);
+                discount += (order.TotalAmount / 100) * 15;
             }
             else
             {
@@ -57,17 +57,13 @@ public class OrderProcessor
             }
         }
 
-        decimal maxDiscount = order.TotalAmount / (100 * 30);
+        decimal maxDiscount = (order.TotalAmount / 100) * 30;
         if (discount > maxDiscount)
         {
             discount = maxDiscount;
         }
-        else
-        {
 
-        }
-
-            return discount;
+        return discount;
     }
 
     public decimal ProcessOrder(Order order, Customer customer, string? coup)
